@@ -4,6 +4,7 @@
  * 用法：
  *   node scripts/smoke.mjs                 # 经 Traefik :80 自举（本机默认 http://127.0.0.1）
  *   BAIHUA_FAMILY_URL=http://192.168.3.9 node scripts/smoke.mjs
+ *   MLX_URL=http://127.0.0.1:8010/v1 node scripts/smoke.mjs     # macOS MLX（默认已自动探测）
  *   OVMS_URL=http://127.0.0.1:8000/v1 node scripts/smoke.mjs   # 仅在能直连 OVMS 时才需要
  *
  * 架构提示（2026-09）：Windows 原生 OVMS 已退役，OVMS 只在 k3s 内（宿主机不可达 :8000），
@@ -31,6 +32,7 @@ console.log("familyUrl:", familyUrl, "bootstrap:", JSON.stringify({
 }));
 
 const caps = createCapabilityStore({
+  mlxUrl: process.env.MLX_URL || (process.platform === "darwin" ? "http://127.0.0.1:8010/v1" : ""),
   ovmsUrl: process.env.OVMS_URL || "",
   baihuaShimUrl: bootstrap.aiShimUrl || "",
   visionUrl: "",
@@ -51,7 +53,8 @@ const model = caps.pickChatModel();
 console.log("pickChatModel:", model ? model.id : "(none)");
 if (!model) {
   console.log("SKIP: 没有可用的本地聊天模型");
-  console.log("提示：本机 OVMS 只在 k3s 内，需先把它注册成百花的 AI 提供方");
+  console.log("提示：macOS 先起 MLX（bh mlx start，默认 :8010/v1）；");
+  console.log("      Windows/Linux 的 OVMS 在 k3s 内，需先把它注册成百花的 AI 提供方");
   console.log("      （WebUI → AI 设置 → 添加 OpenAI 兼容提供方，baseUrl 填 http://bh-openvino:8000/v3），");
   console.log("      这样 /mg/ai/v1（shim）才会列出本地模型。");
   process.exit(0);
@@ -63,7 +66,7 @@ const r = await chatCompletion({
   model: model.id,
   messages: [
     { role: "system", content: "你是一个简洁的本机助手。" },
-    { role: "user", content: "用一句话回答：什么是 OpenVINO？" },
+    { role: "user", content: "用一句话回答：什么是局域网？" },
   ],
   maxTokens: 96,
   timeoutMs: 60000,

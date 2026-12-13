@@ -39,12 +39,37 @@ const DEFAULT_PARAMS = {
   "bge-small-zh": "24M",
 };
 
+/** 从 id 粗判参数规模（mlx-community/Qwen3-4B-4bit → 4B）；精确表优先。 */
+function inferParams(id) {
+  const m = /(?:^|[/_\-])(\d+(?:\.\d+)?)\s*B(?![a-z0-9])/i.exec(String(id ?? ""));
+  return m ? `${m[1]}B` : "?";
+}
+
+/** 从 id 粗判量化位宽（…-4bit → 4bit）。 */
+function inferQuant(id) {
+  const m = /(\d+)\s*bit/i.exec(String(id ?? ""));
+  return m ? `${m[1]}bit` : undefined;
+}
+
+/** 按 id 子串推断上下文窗口（mlx 的 id 常带 mlx-community/ 前缀，精确表匹配不到）。 */
+function inferContextWindow(id, fallback) {
+  const low = String(id ?? "").toLowerCase();
+  if (low.includes("bge")) return 512;
+  if (low.includes("qwen3") || low.includes("qwen2.5") || low.includes("qwen2")) return 32768;
+  return fallback ?? 8192;
+}
+
 function classifyModel(id) {
   const low = id.toLowerCase();
   if (low.includes("vl") || low.includes("vision")) return "vision";
   if (low.includes("bge") || low.includes("embed") || low.includes("e5")) return "embedding";
   return "text";
 }
+
+/** 同一模型 id 被多个来源发现时的优先级：越直接、越本机越优先。
+ *  典型场景：MLX 直连（:8010）和百花算力池（:80）都会列出同一个 Qwen3-4B，
+ *  应保留 MLX 直连的 endpoint，而不是被后探测的 pool 覆盖。 */
+const SOURCE_PRIORITY = { mlx: 0, ovms: 1, shim: 2, pool: 3 };
 
 function isKnownLocalOwner(owner) {
   const o = (owner ?? "").toLowerCase();
@@ -98,6 +123,30 @@ async function probeOvms(ovmsBase, caps, signal) {
     }
   } catch (err) {
     caps.noteError("ovms", err);
+  }
+}
+
+/** 探测 Apple Silicon 的 MLX 本地推理（mlx-lm server，OpenAI 兼容）：GET {base}/models。
+ *  与 OVMS 同形（/models → data[]），模型 id 通常是 "mlx-community/Qwen3-4B-4bit"。
+ *  探测失败静默（macOS 上 MLX 未启动是常态）。 */
+async function probeMlx(mlxBase, caps, signal) {
+  try {
+    const json = await fetchJson(`${mlxBase}/models`, { signal });
+    const list = Array.isArray(json?.data) ? json.data : [];
+    for (const m of list) {
+      const id = String(m.id ?? "");
+      if (!id) continue;
+      caps.upsert({
+        id,
+        source: "mlx",
+        endpoint: mlxBase,
+        type: classifyModel(id),
+        owner: String(m.owned_by ?? "MLX"),
+        quant: inferQuant(id),
+      });
+    }
+  } catch (err) {
+    caps.noteError("mlx", err);
   }
 }
 
@@ -225,18 +274,28 @@ export function createCapabilityStore(config) {
   function effectiveContext(id, fallback) {
     const override = cfg().contextWindows?.[id];
     if (typeof override === "number" && override > 0) return override;
-    return DEFAULT_CONTEXT_WINDOWS[id] ?? fallback ?? 8192;
+    return DEFAULT_CONTEXT_WINDOWS[id] ?? inferContextWindow(id, fallback);
   }
 
   function upsert(entry) {
     const prev = byId.get(entry.id);
+    // 已有一个更"直接"的来源（如 MLX 直连）时，不让 pool/shim 覆盖它的 endpoint/来源。
+    if (prev && (SOURCE_PRIORITY[prev.source] ?? 9) < (SOURCE_PRIORITY[entry.source] ?? 9)) {
+      entry = {
+        ...entry,
+        source: prev.source,
+        endpoint: prev.endpoint,
+        owner: prev.owner ?? entry.owner,
+        token: prev.token,
+      };
+    }
     seenGen.set(entry.id, generation);
     byId.set(entry.id, {
       ...prev,
       ...entry,
       contextWindow: entry.contextWindow ?? effectiveContext(entry.id, prev?.contextWindow),
       maxTokens: entry.maxTokens ?? cfg().defaultMaxTokens,
-      params: entry.params ?? DEFAULT_PARAMS[entry.id] ?? "?",
+      params: entry.params ?? DEFAULT_PARAMS[entry.id] ?? inferParams(entry.id),
       healthy: true,
       lastProbeAt: Date.now(),
     });
@@ -256,6 +315,7 @@ export function createCapabilityStore(config) {
       const gen = generation;
       errors.clear();
       for (const e of byId.values()) e.healthy = false;
+      if (cfg().mlxUrl) await probeMlx(cfg().mlxUrl, caps, signal);
       if (cfg().ovmsUrl) await probeOvms(cfg().ovmsUrl, caps, signal);
       if (cfg().baihuaShimUrl) await probeShim(cfg().baihuaShimUrl, caps, signal);
       if (cfg().visionUrl) await probeVision(cfg().visionUrl, caps, signal);
@@ -293,19 +353,20 @@ export function createCapabilityStore(config) {
 
   /**
    * 为小任务挑选"最合适"的文本模型：
-   *  1. 优先 OVMS（白花自研、零依赖、可稳定并发）；
-   *  2. 其次 shim 收录的本地提供方；
-   *  3. 再其次算力池网关（可能路由到云端 deepseek，靠后排）；
-   *  4. 最后遗留 llm-server。
+   *  1. 优先 MLX（Apple Silicon 原生，本机零网络依赖）；
+   *  2. 其次 OVMS（白花自研、零依赖、可稳定并发）；
+   *  3. 再其次 shim 收录的本地提供方；
+   *  4. 再其次算力池网关（可能路由到云端 deepseek，靠后排）；
+   *  5. 最后遗留 llm-server。
    * 同来源内选参数量最小者（小任务求快、省显存）。
    */
   function pickChatModel() {
-    const order = { ovms: 0, shim: 1, pool: 2 };
+    const order = { mlx: 0, ovms: 1, shim: 2, pool: 3 };
     const pool = chatModels()
       .filter((m) => m.type === "text")
       .sort((a, b) => {
-        const oa = order[a.source] ?? 3;
-        const ob = order[b.source] ?? 3;
+        const oa = order[a.source] ?? 4;
+        const ob = order[b.source] ?? 4;
         if (oa !== ob) return oa - ob;
         return (parseParams(a.params) ?? 1e9) - (parseParams(b.params) ?? 1e9);
       });

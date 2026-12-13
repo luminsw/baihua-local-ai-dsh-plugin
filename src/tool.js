@@ -16,6 +16,7 @@
  * （chat_template_kwargs.enable_thinking=false 在本机 OVMS 上无效，已实测）。
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
+import { attributionHeaders } from "@deepseek-ai/dsh-llm";
 
 /** Qwen3 系列的非思考软开关（写在用户消息里；别的模型忽略它也无害）。 */
 const NO_THINK_HINT = "/no_think";
@@ -57,7 +58,7 @@ function buildSystemPrompt(format) {
         ? "用简洁的要点（每点一行，以 - 开头）。"
         : "直接给出简洁的结果，不要寒暄、不要复述任务。";
   return [
-    "你是一个运行在本机的轻量 AI 助手（OpenVINO 加速）。",
+    "你是一个运行在本机的轻量 AI 助手（MLX / OpenVINO 加速）。",
     "你的回答必须非常简短（通常不超过 3-5 句话；JSON 模式不超 10 个字段）。",
     "不要输出思考过程，直接给出结果。",
     fmt,
@@ -71,7 +72,7 @@ export function smallTaskTool(caps, config) {
   return defineTool({
     name: "local_ai_small_task",
     description:
-      "把一个小型、有界的文本任务交给本机 AI（百花 OpenVINO 本地模型）执行，以节省线上 token 消耗。" +
+      "把一个小型、有界的文本任务交给本机 AI（百花本机模型，MLX / OpenVINO）执行，以节省线上 token 消耗。" +
       "只适合：短文本摘要（≤1 段）、分类/打标签、关键词/实体提取、起标题、简短改写、简单 Q&A。" +
       "不适合：长文档处理、多步推理、代码编写、需要长上下文的任何任务——输入超过上限会直接失败，此时请自行用远程模型完成。",
     parameters: {
@@ -113,7 +114,7 @@ export function smallTaskTool(caps, config) {
       const model = caps.pickChatModel();
       if (!model) {
         throw new Error(
-          "当前没有可用的百花本地文本模型（OVMS 未运行或未检测到）。请改用远程模型完成该任务，或检查 /dsh-local-ai/status。",
+          "当前没有可用的百花本地文本模型（MLX/OVMS 未运行或未检测到）。请改用远程模型完成该任务，或检查 /dsh-local-ai/status。",
         );
       }
       const format = args.format ?? "plain";
@@ -136,6 +137,7 @@ export function smallTaskTool(caps, config) {
         signal: exec.signal,
         timeoutMs: cfg().timeoutMs,
         token: model.token,
+        headers: attributionHeaders(),
       });
 
       const stripped = stripReasoning(result.text);

@@ -27,6 +27,7 @@ export async function chatCompletion({
   signal,
   timeoutMs = 120000,
   token = "",
+  headers = {},
 }) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(new Error("local AI timeout")), timeoutMs);
@@ -43,11 +44,11 @@ export async function chatCompletion({
     if (typeof maxTokens === "number") body.max_tokens = maxTokens;
     if (Array.isArray(stop) && stop.length) body.stop = stop;
 
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const requestHeaders = { "Content-Type": "application/json", ...headers };
+    if (token) requestHeaders["Authorization"] = `Bearer ${token}`;
     const res = await fetch(`${endpoint}/chat/completions`, {
       method: "POST",
-      headers,
+      headers: requestHeaders,
       body: JSON.stringify(body),
       signal: ac.signal,
     });
@@ -97,6 +98,7 @@ export async function* chatCompletionStream({
   signal,
   timeoutMs = 180000,
   token = "",
+  headers = {},
 }) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(new Error("local AI stream timeout")), timeoutMs);
@@ -108,11 +110,11 @@ export async function* chatCompletionStream({
     if (typeof maxTokens === "number") body.max_tokens = maxTokens;
     if (Array.isArray(stop) && stop.length) body.stop = stop;
 
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const requestHeaders = { "Content-Type": "application/json", ...headers };
+    if (token) requestHeaders["Authorization"] = `Bearer ${token}`;
     const res = await fetch(`${endpoint}/chat/completions`, {
       method: "POST",
-      headers,
+      headers: requestHeaders,
       body: JSON.stringify(body),
       signal: ac.signal,
     });

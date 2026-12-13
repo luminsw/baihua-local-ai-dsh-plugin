@@ -8,10 +8,10 @@
  * 上下文护栏：本地模型上下文有限，本适配器不做任何长文本拼接；
  * 请求方（agent 循环）只发送它自己的历史。这里只负责把消息透传并限制输出长度。
  */
-import { LlmAdapter, LlmError } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter, LlmError, attributionHeaders } from "@deepseek-ai/dsh-llm";
 import { chatCompletionStream } from "./chat.js";
 
-const PROVIDER_NAME = "百花本地 AI（OpenVINO/算力池）";
+const PROVIDER_NAME = "百花本地 AI（MLX/OpenVINO/算力池）";
 
 function messageRole(m) {
   return m.role === "system" ? "system" : m.role === "assistant" ? "assistant" : "user";
@@ -178,6 +178,7 @@ export class BaihuaLocalAdapter extends LlmAdapter {
         signal: options.signal,
         timeoutMs: this.config().timeoutMs,
         token: entry.token,
+        headers: attributionHeaders(),
       })) {
         if (ev.kind === "delta") {
           if (!started) {

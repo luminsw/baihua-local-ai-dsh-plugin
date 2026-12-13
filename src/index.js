@@ -25,6 +25,9 @@ import { chatCompletion } from "./chat.js";
 export const name = "dsh-baihua-local-ai";
 export const inject = ["llm", "tools", "webServer"];
 
+/** macOS 上 MLX（mlx-lm server）的默认 OpenAI 兼容端点；其它平台不自动探测。 */
+const MLX_DEFAULT_URL = "http://127.0.0.1:8010/v1";
+
 /** 设置页插件卡片命名空间（客户端卡片以同名 key 注册）。 */
 const SETTINGS_NS = "baihua-local-ai";
 
@@ -39,6 +42,9 @@ export const Config = z.object({
    *  默认留空 = 不探测：Windows 原生 OVMS 已退役，OVMS 现只在 k3s 内（bh-openvino，
    *  ClusterIP:8000，宿主机不可达）。本机模型请经 baihuaShimUrl / poolUrl 通道暴露。 */
   ovmsUrl: z.string().default(""),
+  /** Apple Silicon 的 MLX 本地推理（mlx-lm server，OpenAI 兼容 /v1）。
+   *  留空：macOS 自动探测 `http://127.0.0.1:8010/v1`（`bh mlx` 的默认端口），其它平台不探测。 */
+  mlxUrl: z.string().default(""),
   /** 百花 AI 的 OpenAI 兼容 shim（按模型名路由到本地/云端提供方）。留空=自举。 */
   baihuaShimUrl: z.string().default(""),
   /** 百花视觉服务（如 qwen2.5-vl，经 shim/OVMS 暴露）。默认留空 = 不探测（原 8801 端口已退役）。 */
@@ -131,6 +137,7 @@ export function apply(ctx, config) {
       poolUrl: c.poolUrl || bootstrap.poolUrl || "",
       poolToken: c.poolToken || bootstrap.poolToken || "",
       baihuaShimUrl: c.baihuaShimUrl || bootstrap.aiShimUrl || "",
+      mlxUrl: c.mlxUrl || (process.platform === "darwin" ? MLX_DEFAULT_URL : ""),
       aiUrl: c.aiUrl || bootstrap.aiUrl || "",
     };
   };

@@ -6,7 +6,9 @@
 
 [百花](https://github.com/luminsw/baihua) 是一个面向本地/局域网的家庭服务端，提供知识库（笔记/搜索/Anki 卡片）、家庭数据（记账/任务/打卡/病历本）、AI 推理（本机 OpenVINO/OVMS + 云端模型路由 + 算力池互联）与 `bh` 运维 CLI；由 `Baihua.Family`(8788)、`Baihua.AI`(8791)、`Baihua.Vault`(8790)、`Baihua.Web`(5177) 四个服务组成。
 
-**定位：百花 = 能力提供方（本机模型 / 知识库 / 家庭数据），DSH = 编排与交互面。** 本插件负责把百花的本地算力（OVMS :8000、AI shim :8791、视觉服务）接入 DSH，让主 agent 与 subagent 优先用本机模型处理小任务，省线上 token。
+**定位：百花 = 能力提供方（本机模型 / 知识库 / 家庭数据），DSH = 编排与交互面。** 本插件负责把本机算力
+（macOS 的 MLX :8010、Windows/Linux 的 OVMS :8000、百花 AI shim、视觉服务）接入 DSH，
+让主 agent 与 subagent 优先用本机模型处理小任务，省线上 token。
 
 同族插件：
 
@@ -18,7 +20,7 @@
 
 | 能力 | 说明 |
 |---|---|
-| 探测 | 启动即探测、之后周期刷新（默认 60s）：OVMS（OpenVINO Model Server）、百花 AI OpenAI 兼容 shim、视觉服务、可选遗留 openvino_llm_server 端口段 |
+| 探测 | 启动即探测、之后周期刷新（默认 60s）：MLX（Apple Silicon，mlx-lm server）、OVMS（OpenVINO Model Server）、百花 AI OpenAI 兼容 shim、视觉服务、可选遗留 openvino_llm_server 端口段 |
 | 能力表 | 每个模型记录：类型（文本/视觉/嵌入）、参数量、量化、上下文窗口、来源端点、健康状态；支持按模型 id 覆盖上下文估计 |
 | LLM 提供方注册 | 把检测到的本地文本模型注册为 DSH 提供方路由（默认 baihua-local），模型选择器可见、subagent 可用 provider: "baihua-local" 覆盖直接使用 |
 | 小任务工具 | local_ai_small_task：主 agent 把短摘要/分类/取词/起标题/简短改写等小任务交给本机 AI，带输入长度与输出 token 双重护栏 |
@@ -58,6 +60,7 @@ dsh plugin --profile web add github:luminsw/baihua-local-ai-dsh-plugin
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | provider | baihua-local | 注册到 ctx.llm 的提供方路由键 |
+| mlxUrl | macOS 自动 `http://127.0.0.1:8010/v1` | Apple Silicon 的 MLX 推理端点（mlx-lm server，OpenAI 兼容 /v1）；其它平台留空=不探测 |
 | ovmsUrl | http://127.0.0.1:8000/v1 | OVMS OpenAI 兼容端点 |
 | baihuaShimUrl | http://127.0.0.1:8791/mg/ai/v1 | 百花 AI OpenAI 兼容 shim |
 | visionUrl | http://127.0.0.1:8801 | 百花视觉服务 |
@@ -85,7 +88,7 @@ dsh plugin --profile web add github:luminsw/baihua-local-ai-dsh-plugin
 
 ### 方式二：提供方路由（高级）
 
-在模型选择器中可看到"百花本地 AI（OpenVINO）"提供方下的本地模型；subagent/工作流可用
+在模型选择器中可看到"百花本地 AI（MLX/OpenVINO/算力池）"提供方下的本地模型；subagent/工作流可用
 provider: "baihua-local" + model: "qwen2.5" 覆盖，让子任务完全跑在本机。
 
 ### 方式三：辅助调用自动路由（默认开启 session-title）
@@ -98,20 +101,23 @@ provider: "baihua-local" + model: "qwen2.5" 覆盖，让子任务完全跑在本
 `inputModalities: [text, image]` 的模型。把 agent/subagent 指向
 `provider: "baihua-local" + model: "qwen2.5-vl-3b"`，它就能使用 `read_image` 读图、
 看图对话（图片经 `ctx.attachments` 取字节 → base64 → OVMS qwen2.5-vl）。
+MLX（mlx-lm）当前只接文本模型，图片能力仍走 OVMS/shim。
 
 ## 工作原理
 
 ```
 +------------------+   探测    +--------------------------------+
-|  DSH (Cordis)    | -------> | OVMS :8000   (qwen2.5 / vl / bge) |
-|  baihua-local-ai | 能力表    | 视觉 :8801   (Qwen2.5-VL 识别)   |
-|   - llm adapter  | <------- | shim :8791   (按模型名路由)      |
-|   - 小任务工具    |  推理请求  | llm-server 端口段（可选）        |
-+------------------+          +--------------------------------+
+|  DSH (Cordis)    | -------> | MLX :8010    (Qwen3 等，macOS)    |
+|  baihua-local-ai | 能力表    | OVMS :8000   (qwen2.5 / vl / bge) |
+|   - llm adapter  | <------- | 视觉 :8801   (Qwen2.5-VL 识别)   |
+|   - 小任务工具    |  推理请求  | shim :8791   (按模型名路由)      |
++------------------+          | llm-server 端口段（可选）        |
+                             +--------------------------------+
 ```
 
-- 探测：GET {endpoint}/models（OVMS/shim）+ GET {vision}/health；全部静默容错。
-- 选型：小任务优先 OVMS（白花自研、零依赖、可并发），同来源取参数量最小者；上下文窗口按模型族保守估计，可配置覆盖。
+- 探测：GET {endpoint}/models（MLX/OVMS/shim）+ GET {vision}/health；全部静默容错。
+- 来源优先级：MLX（本机直连）> OVMS > shim > 算力池；同一模型被多处列出时保留最直接的端点。
+- 选型：小任务优先 MLX（Apple Silicon 原生、零网络依赖），其次 OVMS，同来源取参数量最小者；上下文窗口按模型族保守估计（mlx 的 `mlx-community/Qwen3-4B-4bit` 也认 32K），可配置覆盖。
 - 护栏：输入字符上限（smallTaskMaxPromptChars）+ 输出 token 上限（smallTaskMaxTokens/适配器 defaultMaxTokens）；任何本地失败都以明确错误返回，主 agent 自动回退远程。
 - 思考型模型：小任务默认禁用思考（`/no_think`），并把 `<think>…</think>` / 未闭合推理块从结果里剥掉；
   若剥完只剩推理（预算被推理吃光），抛明确错误而不是把推理当答案返回。判断依据见 `disableThinking` 配置项说明。
@@ -131,7 +137,7 @@ provider: "baihua-local" + model: "qwen2.5" 覆盖，让子任务完全跑在本
 ## 验证
 
 ```bash
-# 独立冒烟（不需要 DSH 上下文；需本机 OVMS/百花服务在跑）
+# 独立冒烟（不需要 DSH 上下文；macOS 需 MLX 在跑，其它平台需 OVMS/百花服务）
 node scripts/smoke.mjs
 
 # 依赖 DSH 包的冒烟（需已复制进 profiles/node_modules）

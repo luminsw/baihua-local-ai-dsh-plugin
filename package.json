@@ -1,8 +1,8 @@
 {
   "name": "baihua-local-ai-dsh-plugin",
   "private": true,
-  "version": "0.1.0",
-  "description": "Baihua (百花) local-AI integration plugin for DeepSeek Harness. Auto-detects Baihua-provided local AI services (OpenVINO Model Server / OVMS, vision server, Baihua.AI OpenAI-compat shim), maintains a live capability table, registers local models as a DSH LLM provider route, and exposes a guarded small-task tool so DSH can offload tiny, bounded work to on-machine AI and reduce online token consumption.",
+  "version": "0.2.0",
+  "description": "Baihua (百花) local-AI integration plugin for DeepSeek Harness. Auto-detects on-machine AI services (Apple Silicon MLX / mlx-lm server, OpenVINO Model Server / OVMS, vision server, Baihua.AI OpenAI-compat shim), maintains a live capability table, registers local models as a DSH LLM provider route, and exposes a guarded small-task tool so DSH can offload tiny, bounded work to on-machine AI and reduce online token consumption.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -29,6 +29,7 @@
     "deepseek-harness",
     "cordis",
     "baihua",
+    "mlx",
     "openvino",
     "ovms",
     "local-ai"
@@ -47,10 +48,8 @@
   "engines": {
     "dsh": ">=0.2.2-rc.5 <0.3.0 || ^0.3.0-rc.1"
   },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 <0.3.0 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.3.0 || ^0.3.0-rc.1"
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.19.0"
   },
   "scripts": {
     "smoke": "node scripts/smoke.mjs"

@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
 
     // group: "basic" 展开即见；"advanced" 折叠在「高级设置」里（零配置自举下一般无需改）。
     const FIELDS = [
+      { key: "mlxUrl", label: "MLX 端点（Apple Silicon）", hint: "mlx-lm server，OpenAI 兼容 /v1；空 = macOS 自动探测 127.0.0.1:8010/v1", type: "text", group: "basic" },
       { key: "ovmsUrl", label: "OVMS 端点", hint: "OpenAI 兼容，含 /v1（默认 127.0.0.1:8000/v1）", type: "text", group: "basic" },
       { key: "visionUrl", label: "视觉服务端点", hint: "Qwen2.5-VL（默认 127.0.0.1:8801）", type: "text", group: "basic" },
       { key: "routeAuxiliaryCalls", label: "辅助调用路由", hint: "会话标题等小调用优先走本地，失败自动回退远程", type: "select", group: "basic",
@@ -64,7 +65,7 @@ window.__ModuleLoader__.load({
     function LocalAiConfigCard(props) {
       // summary 只用于行描述兜底（bundle 配置页只渲染 page）
       if (props.view === "summary") {
-        return React.createElement("span", null, "本机 AI（OVMS / shim / 算力池）探测与配置");
+        return React.createElement("span", null, "本机 AI（MLX / OVMS / shim / 算力池）探测与配置");
       }
       const formRef = React.useRef(props.form);
       formRef.current = props.form;
@@ -236,7 +237,7 @@ window.__ModuleLoader__.load({
             "span",
             { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 } },
             React.createElement("span", { style: { fontSize: 15, fontWeight: 600, lineHeight: 1.4, color: "var(--dsw-alias-label-primary)" } }, "百花本地 AI"),
-            React.createElement("span", { style: { fontSize: 13, lineHeight: 1.5, color: "var(--dsw-alias-label-tertiary)" } }, "探测并路由百花本机 AI（OVMS/视觉/shim/算力池），可配置地址与 token。")
+            React.createElement("span", { style: { fontSize: 13, lineHeight: 1.5, color: "var(--dsw-alias-label-tertiary)" } }, "探测并路由百花本机 AI（MLX/OVMS/视觉/shim/算力池），可配置地址与 token。")
           ),
           React.createElement("svg", { width: 14, height: 14, viewBox: "0 0 14 14", fill: "none", style: { color: "var(--dsw-alias-label-tertiary)", flex: "none", transition: "transform .16s", transform: open ? "rotate(180deg)" : "none" } },
             React.createElement("path", { d: "M3 5.5L7 9.5L11 5.5", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" })

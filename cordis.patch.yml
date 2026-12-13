@@ -5,6 +5,7 @@
 # cordis.patch.yml 里按 id 覆盖 config（后应用的层按行胜出）：
 #   - id: dsh-baihua-local-ai
 #     config:
+#       mlxUrl: http://127.0.0.1:8010/v1   # macOS：留空即自动探测该地址
 #       ovmsUrl: http://127.0.0.1:8000/v1
 
 - insert:

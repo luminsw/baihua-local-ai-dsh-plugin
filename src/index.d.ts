@@ -9,6 +9,8 @@ export interface Config {
   provider?: string;
   /** OVMS OpenAI 兼容端点。 */
   ovmsUrl?: string;
+  /** Apple Silicon 的 MLX 推理端点（mlx-lm server，含 /v1）；空 = macOS 自动探测 127.0.0.1:8010/v1。 */
+  mlxUrl?: string;
   /** 百花 AI OpenAI 兼容 shim。 */
   baihuaShimUrl?: string;
   /** 百花视觉服务。 */
@@ -36,7 +38,7 @@ export interface Config {
 
 export interface CapabilityEntry {
   id: string;
-  source: "ovms" | "shim" | "vision" | string;
+  source: "mlx" | "ovms" | "shim" | "vision" | string;
   endpoint: string;
   type: "text" | "vision" | "embedding";
   owner?: string;
