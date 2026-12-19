@@ -205,6 +205,7 @@ export function apply(ctx, config) {
             maxTokens: m.maxTokens,
             healthy: m.healthy,
             name: m.name ?? null,
+            sourceHost: m.sourceHost ?? null,
             owner: m.owner ?? null,
             inputModalities:
               m.type === "vision" && (m.source === "ovms" || m.source === "shim" || m.source === "pool")

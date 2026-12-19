@@ -13,6 +13,11 @@ import { chatCompletionStream } from "./chat.js";
 
 const PROVIDER_NAME = "百花本地 AI（MLX/OpenVINO/算力池）";
 
+/** 能力条目的来源标签：跨主机的 pool 模型带上机器名（展示用，不影响路由 id）。 */
+function sourceText(entry) {
+  return entry.sourceHost ? `${entry.sourceHost}（${entry.source}）` : entry.source;
+}
+
 function messageRole(m) {
   return m.role === "system" ? "system" : m.role === "assistant" ? "assistant" : "user";
 }
@@ -113,7 +118,7 @@ export class BaihuaLocalAdapter extends LlmAdapter {
         provider,
         id: m.id,
         name: m.name || m.id,
-        description: `来源:${m.source} · ${m.params}${m.quant ? " · " + m.quant : ""} · 上下文 ${m.contextWindow} tokens`,
+        description: `来源:${sourceText(m)} · ${m.params}${m.quant ? " · " + m.quant : ""} · 上下文 ${m.contextWindow} tokens`,
         inputModalities: isChatVision(m) ? ["text", "image"] : ["text"],
       }));
   }
@@ -130,7 +135,7 @@ export class BaihuaLocalAdapter extends LlmAdapter {
       provider,
       id: model,
       name: entry.name || model,
-      description: `来源:${entry.source} · ${entry.params}`,
+      description: `来源:${sourceText(entry)} · ${entry.params}`,
       inputModalities: isChatVision(entry) ? ["text", "image"] : ["text"],
       context: { contextWindow: entry.contextWindow ?? 8192 },
       defaultMaxTokens: this.config().defaultMaxTokens,

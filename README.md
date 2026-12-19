@@ -117,6 +117,7 @@ MLX（mlx-lm）当前只接文本模型，图片能力仍走 OVMS/shim。
 
 - 探测：GET {endpoint}/models（MLX/OVMS/shim）+ GET {vision}/health；全部静默容错。
 - 来源优先级：MLX（本机直连）> OVMS > shim > 算力池；同一模型被多处列出时保留最直接的端点。
+ - 跨主机的 pool 模型展示名带「主机名 · 模型名」前缀（如 `望月台 · qwen3-4b`）；请求用的模型 id 仍是原名（`qwen3-4b`），不受展示名影响。
 - 选型：小任务优先 MLX（Apple Silicon 原生、零网络依赖），其次 OVMS，同来源取参数量最小者；上下文窗口按模型族保守估计（mlx 的 `mlx-community/Qwen3-4B-4bit` 也认 32K），可配置覆盖。
 - 护栏：输入字符上限（smallTaskMaxPromptChars）+ 输出 token 上限（smallTaskMaxTokens/适配器 defaultMaxTokens）；任何本地失败都以明确错误返回，主 agent 自动回退远程。
 - 思考型模型：小任务默认禁用思考（`/no_think`），并把 `<think>…</think>` / 未闭合推理块从结果里剥掉；

@@ -210,6 +210,8 @@ async function probePool(poolBase, caps, signal, token = "") {
     for (const m of list) {
       const id = String(m.id ?? "");
       if (!id) continue;
+      const name = String(m.name ?? "").trim() || id;
+      const sourceHost = String(m.sourceHost ?? "").trim() || undefined;
       caps.upsert({
         id,
         source: "pool",
@@ -217,6 +219,8 @@ async function probePool(poolBase, caps, signal, token = "") {
         type: classifyModel(id),
         owner: "baihua-pool",
         token,
+        name,
+        sourceHost,
       });
     }
   } catch (err) {
@@ -279,15 +283,23 @@ export function createCapabilityStore(config) {
 
   function upsert(entry) {
     const prev = byId.get(entry.id);
-    // 已有一个更"直接"的来源（如 MLX 直连）时，不让 pool/shim 覆盖它的 endpoint/来源。
-    if (prev && (SOURCE_PRIORITY[prev.source] ?? 9) < (SOURCE_PRIORITY[entry.source] ?? 9)) {
+    const prevPriority = prev ? (SOURCE_PRIORITY[prev.source] ?? 9) : 99;
+    const entryPriority = SOURCE_PRIORITY[entry.source] ?? 9;
+    // 已有一个更"直接"的来源（如 MLX 直连）时，不让 pool/shim 覆盖它的 endpoint/来源，
+    // 也不要让 pool 的「远端主机 · 模型」展示名盖到本机模型上。
+    if (prev && prevPriority < entryPriority) {
       entry = {
         ...entry,
         source: prev.source,
         endpoint: prev.endpoint,
         owner: prev.owner ?? entry.owner,
         token: prev.token,
+        name: prev.name || prev.id,
+        sourceHost: prev.sourceHost,
       };
+    } else if (prev && prevPriority > entryPriority) {
+      // 新发现的来源更直接：若它没有自己的展示名，回退到模型 id，丢掉旧的远端前缀。
+      entry = { ...entry, name: entry.name ?? entry.id, sourceHost: entry.sourceHost };
     }
     seenGen.set(entry.id, generation);
     byId.set(entry.id, {
